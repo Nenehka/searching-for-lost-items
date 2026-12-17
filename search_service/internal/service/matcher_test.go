@@ -40,34 +40,60 @@ func (m *MockCacheRepo) CacheMatch(ctx context.Context, match *domain.Match) err
 func TestMatcherService_CalculateSimilarity(t *testing.T) {
 	svc := NewMatcherService(nil, nil)
 
-	itemA := &domain.ItemPayload{
+	baseItem := &domain.ItemPayload{
+		Title:    "Студенческий билет синий",
 		Category: "documents",
-		Location: "Главный корпус",
-		Title:    "Синий студенческий билет",
+		Location: "Библиотека",
 	}
 
-	// Полное совпадение
-	itemB := &domain.ItemPayload{
-		Category: "documents",
-		Location: "Главный корпус",
+	// 1. Полностью идентичные (все 3 совпали) -> Ожидаем 1.0
+	itemIdentical := &domain.ItemPayload{
 		Title:    "Найден студенческий билет",
+		Category: "documents",
+		Location: "Библиотека",
+	}
+	if score := svc.CalculateSimilarity(baseItem, itemIdentical); score != 1.0 {
+		t.Errorf("Ожидался скор 1.0 для полного совпадения, получено: %f", score)
 	}
 
-	score := svc.CalculateSimilarity(itemA, itemB)
-	if score < 0.7 {
-		t.Errorf("Ожидался высокий скор (> 0.7), получено: %f", score)
+	// 2. Title + Location (разные категории) -> Ожидаем 0.85
+	itemTitleLoc := &domain.ItemPayload{
+		Title:    "Утерян студенческий",
+		Category: "other", // другая категория!
+		Location: "Библиотека",
+	}
+	if score := svc.CalculateSimilarity(baseItem, itemTitleLoc); score != 0.85 {
+		t.Errorf("Ожидался скор 0.85 для Title+Location, получено: %f", score)
 	}
 
-	// Разные категории
-	itemC := &domain.ItemPayload{
-		Category: "electronics",
-		Location: "Главный корпус",
-		Title:    "Телефон студенческий",
+	// 3. Title + Category (разные локации) -> Ожидаем 0.80
+	itemTitleCat := &domain.ItemPayload{
+		Title:    "Потерян билет студента",
+		Category: "documents",
+		Location: "Главный корпус столовая", // другая локация!
+	}
+	if score := svc.CalculateSimilarity(baseItem, itemTitleCat); score != 0.80 {
+		t.Errorf("Ожидался скор 0.80 для Title+Category, получено: %f", score)
 	}
 
-	scoreDiff := svc.CalculateSimilarity(itemA, itemC)
-	if scoreDiff != 0.0 {
-		t.Errorf("Для разных категорий скор должен быть 0.0, получено: %f", scoreDiff)
+	// 4. Category + Location (разные названия) -> Ожидаем 0.65
+	itemCatLoc := &domain.ItemPayload{
+		Title:    "Какая-то пластиковая корочка", // название не совпадает
+		Category: "documents",
+		Location: "Библиотека",
+	}
+	if score := svc.CalculateSimilarity(baseItem, itemCatLoc); score != 0.65 {
+		t.Errorf("Ожидался скор 0.65 для Category+Location, получено: %f", score)
+	}
+
+	// 5. Только 1 совпадение (только категория) -> Ожидаем 0.0 (не пара)
+	itemOnlyCat := &domain.ItemPayload{
+		Title:    "Паспорт гражданина РФ",
+		Category: "documents",
+		Location: "Общежитие №3",
+	}
+	if score := svc.CalculateSimilarity(baseItem, itemOnlyCat); score != 0.0 {
+		t.Errorf("Ожидался скор 0.0 для 1 совпадения, получено: %f", score)
 	}
 }
 

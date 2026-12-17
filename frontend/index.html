@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Поиск потерянных вещей в университете</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: { 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8' }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+    <!-- Навигация -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="bg-blue-600 text-white p-2.5 rounded-xl shadow-md">
+                    <i class="fa-solid fa-graduation-cap text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg leading-tight">Бюро находок университета</h1>
+                    <p class="text-xs text-slate-500">Микросервисы: Go • gRPC • Kafka • Redis • Postgres</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-2">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    Система активна
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 py-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            
+            <!-- Левая колонка: Форма подачи заявки -->
+            <div class="lg:col-span-5 space-y-6">
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                    <h2 class="text-lg font-bold mb-4 flex items-center gap-2 text-slate-900">
+                        <i class="fa-solid fa-plus-circle text-blue-600"></i>
+                        Подать объявление
+                    </h2>
+
+                    <form id="announcementForm" class="space-y-4">
+                        <!-- Тип: Потеряно / Найдено -->
+                        <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+                            <button type="button" id="btnTypeLost" onclick="setType('lost')" 
+                                class="py-2 text-sm font-semibold rounded-lg transition-all shadow-sm bg-white text-rose-600">
+                                <i class="fa-solid fa-magnifying-glass mr-1"></i> Я потерял
+                            </button>
+                            <button type="button" id="btnTypeFound" onclick="setType('found')" 
+                                class="py-2 text-sm font-semibold rounded-lg transition-all text-slate-600 hover:text-emerald-600">
+                                <i class="fa-solid fa-hand-holding-heart mr-1"></i> Я нашёл
+                            </button>
+                        </div>
+                        <input type="hidden" id="itemType" value="lost">
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Что произошло / Название предмета</label>
+                            <input type="text" id="itemTitle" required placeholder="Напр.: Студенческий билет, Ключи от шкафчика"
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition">
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Категория</label>
+                                <select id="itemCategory" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition">
+                                    <option value="documents">Документы / Карты</option>
+                                    <option value="keys">Ключи</option>
+                                    <option value="electronics">Электроника</option>
+                                    <option value="clothes">Одежда / Аксессуары</option>
+                                    <option value="other">Прочее</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Локация в вузе</label>
+                                <input type="text" id="itemLocation" required placeholder="Библиотека, Корпус Б..."
+                                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Подробное описание</label>
+                            <textarea id="itemDescription" rows="3" placeholder="Цвет, особые приметы, где именно лежал..."
+                                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition"></textarea>
+                        </div>
+
+                        <button type="submit" id="submitBtn" 
+                            class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl shadow-md hover:shadow-lg transition flex items-center justify-center gap-2">
+                            <span>Опубликовать объявление</span>
+                            <i class="fa-solid fa-arrow-right text-sm"></i>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Блок архитектурного статуса -->
+                <div class="p-4 bg-blue-50/60 border border-blue-100 rounded-2xl text-xs text-blue-900 space-y-1.5">
+                    <p class="font-bold flex items-center gap-1.5">
+                        <i class="fa-solid fa-diagram-project"></i> Паттерн работы системы:
+                    </p>
+                    <p>1. POST-запрос сохраняет объявление и событие в <b>PostgreSQL (Transactional Outbox)</b>.</p>
+                    <p>2. Воркер передает событие через <b>Apache Kafka</b> во второй микросервис.</p>
+                    <p>3. Сервер поиска получает событие, вызывает <b>gRPC</b> первого сервиса и запускает расчет схожести.</p>
+                </div>
+            </div>
+
+            <!-- Правая колонка: Лента совпадений (Matches) -->
+            <div class="lg:col-span-7 space-y-6">
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                    <div class="flex items-center justify-between mb-4">
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                                <i class="fa-solid fa-wand-magic-sparkles text-amber-500"></i>
+                                Найденные совпадения (Match Engine)
+                            </h2>
+                            <p class="text-xs text-slate-500">Результат работы алгоритма поиска совпадений</p>
+                        </div>
+                        <button onclick="loadMatches()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-rotate text-xs" id="refreshIcon"></i>
+                            Обновить
+                        </button>
+                    </div>
+
+                    <!-- Список совпадений -->
+                    <div id="matchesContainer" class="space-y-4">
+                        <div class="text-center py-12 text-slate-400">
+                            <i class="fa-solid fa-spinner fa-spin text-2xl mb-2"></i>
+                            <p class="text-sm">Загрузка совпадений...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Скрипт логики взаимодействия с микросервисами -->
+    <script>
+        const CLASSIFIEDS_API = 'http://localhost:8081/api/v1';
+        const SEARCH_API = 'http://localhost:8082/api/v1';
+
+        function setType(type) {
+            document.getElementById('itemType').value = type;
+            const btnLost = document.getElementById('btnTypeLost');
+            const btnFound = document.getElementById('btnTypeFound');
+
+            if (type === 'lost') {
+                btnLost.className = 'py-2 text-sm font-semibold rounded-lg transition-all shadow-sm bg-white text-rose-600';
+                btnFound.className = 'py-2 text-sm font-semibold rounded-lg transition-all text-slate-600 hover:text-emerald-600';
+            } else {
+                btnFound.className = 'py-2 text-sm font-semibold rounded-lg transition-all shadow-sm bg-white text-emerald-600';
+                btnLost.className = 'py-2 text-sm font-semibold rounded-lg transition-all text-slate-600 hover:text-rose-600';
+            }
+        }
+
+        // Отправка формы (POST в classifieds_service)
+        document.getElementById('announcementForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('submitBtn');
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> Сохранение...`;
+
+            const payload = {
+                title: document.getElementById('itemTitle').value,
+                category: document.getElementById('itemCategory').value,
+                location: document.getElementById('itemLocation').value,
+                description: document.getElementById('itemDescription').value,
+                type: document.getElementById('itemType').value
+            };
+
+            try {
+                const res = await fetch(`${CLASSIFIEDS_API}/announcements`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!res.ok) throw new Error('Ошибка сохранения');
+                const data = await res.json();
+
+                alert(`Объявление успешно создано!\nID: ${data.id}\nСобытие отправлено в очередь Kafka.`);
+                document.getElementById('announcementForm').reset();
+                setType('lost');
+
+                // Перезагрузка совпадений через 2 секунды (когда Kafka и воркер отработают)
+                setTimeout(loadMatches, 2000);
+            } catch (err) {
+                alert(`Не удалось отправить объявление: ${err.message}`);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<span>Опубликовать объявление</span> <i class="fa-solid fa-arrow-right text-sm"></i>`;
+            }
+        });
+
+        // Запрос данных объявления по ID (для красивых карточек)
+        async function fetchItemDetails(id) {
+            try {
+                const res = await fetch(`${CLASSIFIEDS_API}/announcements/${id}`);
+                if (!res.ok) return null;
+                return await res.json();
+            } catch {
+                return null;
+            }
+        }
+
+        // Загрузка найденных пар из search_service
+        async function loadMatches() {
+            const container = document.getElementById('matchesContainer');
+            const icon = document.getElementById('refreshIcon');
+            icon.classList.add('fa-spin');
+
+            try {
+                const res = await fetch(`${SEARCH_API}/matches`);
+                if (!res.ok) throw new Error('Сервис поиска недоступен');
+                const matches = await res.json();
+
+                if (!matches || matches.length === 0) {
+                    container.innerHTML = `
+                        <div class="text-center py-12 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-slate-400">
+                            <i class="fa-solid fa-inbox text-3xl mb-2"></i>
+                            <p class="text-sm font-medium text-slate-600">Совпадений пока не найдено</p>
+                            <p class="text-xs mt-1">Опубликуйте утерю и находку с одинаковой категорией и локацией.</p>
+                        </div>`;
+                    return;
+                }
+
+                container.innerHTML = '';
+
+                for (const m of matches) {
+                    const lost = await fetchItemDetails(m.lost_id);
+                    const found = await fetchItemDetails(m.found_id);
+
+                    const percent = Math.round(m.score * 100);
+                    const card = document.createElement('div');
+                    card.className = 'border border-slate-200 rounded-xl p-4 bg-white hover:border-blue-300 transition shadow-sm space-y-3';
+
+                    card.innerHTML = `
+                        <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                                <i class="fa-solid fa-check-double text-[10px]"></i> Найдена пара
+                            </span>
+                            <div class="text-right">
+                                <span class="text-xs text-slate-400">Оценка схожести:</span>
+                                <span class="text-sm font-bold text-blue-600">${percent}%</span>
+                            </div>
+                        </div>
+
+                        <!-- Прогресс-бар схожести -->
+                        <div class="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                            <div class="bg-blue-600 h-1.5 rounded-full" style="width: ${percent}%"></div>
+                        </div>
+
+                        <!-- Сравнение утери и находки -->
+                        <div class="grid grid-cols-2 gap-3 pt-1">
+                            <div class="p-2.5 bg-rose-50/60 rounded-lg border border-rose-100">
+                                <span class="text-[10px] font-bold text-rose-600 uppercase tracking-wide flex items-center gap-1">
+                                    <i class="fa-solid fa-circle-exclamation text-xs"></i> Потеряно
+                                </span>
+                                <h4 class="text-xs font-bold text-slate-800 mt-1">${lost ? lost.title : 'ID: ' + m.lost_id.substring(0,8)}</h4>
+                                <p class="text-[11px] text-slate-500 truncate"><i class="fa-solid fa-location-dot mr-1 text-[10px]"></i>${lost ? lost.location : '—'}</p>
+                            </div>
+
+                            <div class="p-2.5 bg-emerald-50/60 rounded-lg border border-emerald-100">
+                                <span class="text-[10px] font-bold text-emerald-600 uppercase tracking-wide flex items-center gap-1">
+                                    <i class="fa-solid fa-hand-holding-heart text-xs"></i> Найдено
+                                </span>
+                                <h4 class="text-xs font-bold text-slate-800 mt-1">${found ? found.title : 'ID: ' + m.found_id.substring(0,8)}</h4>
+                                <p class="text-[11px] text-slate-500 truncate"><i class="fa-solid fa-location-dot mr-1 text-[10px]"></i>${found ? found.location : '—'}</p>
+                            </div>
+                        </div>
+
+                        <div class="text-[10px] text-slate-400 flex justify-between pt-1">
+                            <span>Категория: <b>${lost ? lost.category : '—'}</b></span>
+                            <span>${new Date(m.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
+                        </div>
+                    `;
+                    container.appendChild(card);
+                }
+
+            } catch (err) {
+                container.innerHTML = `
+                    <div class="p-4 bg-rose-50 text-rose-700 text-xs rounded-xl border border-rose-200">
+                        <b>Ошибка подключения:</b> ${err.message}. Убедитесь, что сервис search_service запущен.
+                    </div>`;
+            } finally {
+                icon.classList.remove('fa-spin');
+            }
+        }
+
+        // Первичная загрузка и автообновление каждые 6 секунд
+        loadMatches();
+        setInterval(loadMatches, 6000);
+    </script>
+</body>
+</html>

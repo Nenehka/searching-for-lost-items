@@ -1,0 +1,373 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>service: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">searching-for-lost-items/classifieds_service/internal/service/classifieds.go (46.7%)</option>
+				
+				<option value="file1">searching-for-lost-items/search_service/internal/service/matcher.go (88.5%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package service
+
+import (
+        "context"
+        "errors"
+        "time"
+
+        "searching-for-lost-items/classifieds_service/internal/domain"
+
+        "github.com/google/uuid"
+)
+
+type Storage interface {
+        CreateWithOutbox(ctx context.Context, a *domain.Announcement) error
+        GetByID(ctx context.Context, id string) (*domain.Announcement, error)
+}
+
+type Cache interface {
+        SetActiveAnnouncement(ctx context.Context, a *domain.Announcement) error
+        GetActiveAnnouncement(ctx context.Context, id string) (*domain.Announcement, error)
+}
+
+type ClassifiedsService struct {
+        storage Storage
+        cache   Cache
+}
+
+func NewClassifiedsService(s Storage, c Cache) *ClassifiedsService {
+        <span class="cov8" title="1">return &amp;ClassifiedsService{storage: s, cache: c}
+</span>}
+
+func (s *ClassifiedsService) CreateAnnouncement(ctx context.Context, title, desc, category, itemType, location string) (*domain.Announcement, error) {
+        <span class="cov8" title="1">if title == "" || category == "" || (itemType != "lost" &amp;&amp; itemType != "found") </span>{
+                <span class="cov8" title="1">return nil, errors.New("invalid input data")
+</span>        }
+
+        <span class="cov8" title="1">announcement := &amp;domain.Announcement{
+                ID:          uuid.New().String(),
+                Title:       title,
+                Description: desc,
+                Category:    category,
+                Type:        itemType,
+                Location:    location,
+                Status:      "active",
+                CreatedAt:   time.Now().UTC(),
+</span>        }
+
+        <span class="cov8" title="1">if err := s.storage.CreateWithOutbox(ctx, announcement); err != nil </span>{
+                <span class="cov0" title="0">return nil, err
+</span>        }
+
+        // Кэшируем в Redis
+        <span class="cov8" title="1">_ = s.cache.SetActiveAnnouncement(ctx, announcement)
+</span>
+        <span class="cov8" title="1">return announcement, nil</span>
+}
+
+func (s *ClassifiedsService) GetAnnouncement(ctx context.Context, id string) (*domain.Announcement, error) {
+        // Cache-aside паттерн
+        <span class="cov0" title="0">if cached, err := s.cache.GetActiveAnnouncement(ctx, id); err == nil &amp;&amp; cached != nil </span>{
+                <span class="cov0" title="0">return cached, nil
+</span>        }
+
+        <span class="cov0" title="0">item, err := s.storage.GetByID(ctx, id)
+        if err != nil </span>{
+                <span class="cov0" title="0">return nil, err
+</span>        }
+
+        <span class="cov0" title="0">_ = s.cache.SetActiveAnnouncement(ctx, item)
+        return item, nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package service
+
+import (
+        "context"
+        "log"
+        "strings"
+        "time"
+        "unicode"
+
+        "searching-for-lost-items/search_service/internal/domain"
+
+        "github.com/google/uuid"
+)
+
+type MatchRepository interface {
+        SaveMatch(ctx context.Context, m *domain.Match) error
+        GetMatches(ctx context.Context) ([]domain.Match, error)
+}
+
+type CacheRepository interface {
+        SaveCandidate(ctx context.Context, item *domain.ItemPayload) error
+        GetCandidatesByType(ctx context.Context, itemType string) ([]domain.ItemPayload, error)
+        CacheMatch(ctx context.Context, m *domain.Match) error
+}
+
+type MatcherService struct {
+        repo  MatchRepository
+        cache CacheRepository
+}
+
+func NewMatcherService(repo MatchRepository, cache CacheRepository) *MatcherService {
+        <span class="cov8" title="1">return &amp;MatcherService{repo: repo, cache: cache}
+</span>}
+
+// cleanWord убирает знаки препинания и приводит к нижнему регистру
+func cleanWord(w string) string {
+        <span class="cov8" title="1">return strings.TrimFunc(strings.ToLower(w), func(r rune) bool </span>{
+                <span class="cov8" title="1">return unicode.IsPunct(r) || unicode.IsSpace(r)
+</span>        })
+}
+
+// normalizeType приводит любые варианты к "lost" или "found"
+func normalizeType(t string) string {
+        <span class="cov8" title="1">lower := strings.ToLower(strings.TrimSpace(t))
+        if strings.Contains(lower, "lost") </span>{
+                <span class="cov8" title="1">return "lost"
+</span>        }
+        <span class="cov8" title="1">if strings.Contains(lower, "found") </span>{
+                <span class="cov8" title="1">return "found"
+</span>        }
+        <span class="cov0" title="0">return lower</span>
+}
+
+// checkTitleMatch проверяет, есть ли пересечение значимых слов в названиях
+func checkTitleMatch(titleA, titleB string) bool {
+        <span class="cov8" title="1">wordsA := strings.Fields(titleA)
+        wordsB := strings.Fields(titleB)
+</span>
+        <span class="cov8" title="1">for _, rawA := range wordsA </span>{
+                <span class="cov8" title="1">wA := cleanWord(rawA)
+                if len([]rune(wA)) &lt; 3 </span>{ // пропускаем предлоги и короткие союзы
+                        <span class="cov0" title="0">continue</span>
+                }
+                <span class="cov8" title="1">for _, rawB := range wordsB </span>{
+                        <span class="cov8" title="1">wB := cleanWord(rawB)
+                        if len([]rune(wB)) &lt; 3 </span>{
+                                <span class="cov8" title="1">continue</span>
+                        }
+                        // Совпадение слов или корней
+                        <span class="cov8" title="1">if wA == wB || strings.Contains(wA, wB) || strings.Contains(wB, wA) </span>{
+                                <span class="cov8" title="1">return true
+</span>                        }
+                }
+        }
+        <span class="cov8" title="1">return false</span>
+}
+
+// checkLocationMatch проверяет совпадение локаций
+func checkLocationMatch(locA, locB string) bool {
+        <span class="cov8" title="1">lA := strings.TrimSpace(strings.ToLower(locA))
+        lB := strings.TrimSpace(strings.ToLower(locB))
+        if lA == "" || lB == "" </span>{
+                <span class="cov0" title="0">return false
+</span>        }
+        <span class="cov8" title="1">return lA == lB || strings.Contains(lA, lB) || strings.Contains(lB, lA)</span>
+}
+
+// checkCategoryMatch проверяет совпадение категорий
+func checkCategoryMatch(catA, catB string) bool {
+        <span class="cov8" title="1">cA := strings.TrimSpace(strings.ToLower(catA))
+        cB := strings.TrimSpace(strings.ToLower(catB))
+        return cA != "" &amp;&amp; cA == cB
+</span>}
+
+// CalculateSimilarity вычисляет схожесть по правилу "любые 2 из 3" или "все 3"
+func (s *MatcherService) CalculateSimilarity(itemA, itemB *domain.ItemPayload) float64 {
+        <span class="cov8" title="1">hasTitle := checkTitleMatch(itemA.Title, itemB.Title)
+        hasLocation := checkLocationMatch(itemA.Location, itemB.Location)
+        hasCategory := checkCategoryMatch(itemA.Category, itemB.Category)
+</span>
+        // Подсчитываем количество совпавших параметров
+        <span class="cov8" title="1">matchesCount := 0
+        if hasTitle </span>{
+                <span class="cov8" title="1">matchesCount++
+</span>        }
+        <span class="cov8" title="1">if hasLocation </span>{
+                <span class="cov8" title="1">matchesCount++
+</span>        }
+        <span class="cov8" title="1">if hasCategory </span>{
+                <span class="cov8" title="1">matchesCount++
+</span>        }
+
+        // 1. Полное совпадение: Title + Location + Category (3 из 3)
+        <span class="cov8" title="1">if matchesCount == 3 </span>{
+                <span class="cov8" title="1">return 1.0
+</span>        }
+
+        // 2. Совпадение 2 из 3:
+        <span class="cov8" title="1">if hasTitle &amp;&amp; hasLocation </span>{
+                // Совпало название и место (даже если пользователь выбрал другую категорию)
+                <span class="cov8" title="1">return 0.85
+</span>        }
+        <span class="cov8" title="1">if hasTitle &amp;&amp; hasCategory </span>{
+                // Совпало название и категория (локация не совпала или указана приблизительно)
+                <span class="cov8" title="1">return 0.80
+</span>        }
+        <span class="cov8" title="1">if hasCategory &amp;&amp; hasLocation </span>{
+                // Совпала категория и место (например: ключи в библиотеке, но названия сформулированы по-разному)
+                <span class="cov8" title="1">return 0.65
+</span>        }
+
+        // Меньше двух совпадений (0 или 1) — не считается парой
+        <span class="cov8" title="1">return 0.0</span>
+}
+
+func (s *MatcherService) ProcessNewItem(ctx context.Context, newItem *domain.ItemPayload) ([]*domain.Match, error) {
+        <span class="cov8" title="1">newItem.Type = normalizeType(newItem.Type)
+</span>
+        // Сохраняем в кэш Redis
+        <span class="cov8" title="1">if err := s.cache.SaveCandidate(ctx, newItem); err != nil </span>{
+                <span class="cov0" title="0">log.Printf("[Matcher] Ошибка сохранения кандидата в Redis: %v", err)
+</span>        }
+
+        // Определяем противоположный тип
+        <span class="cov8" title="1">targetType := "found"
+        if newItem.Type == "found" </span>{
+                <span class="cov8" title="1">targetType = "lost"
+</span>        }
+
+        <span class="cov8" title="1">candidates, err := s.cache.GetCandidatesByType(ctx, targetType)
+        if err != nil </span>{
+                <span class="cov0" title="0">log.Printf("[Matcher] Ошибка получения кандидатов из Redis: %v", err)
+                return nil, err
+</span>        }
+
+        <span class="cov8" title="1">var foundMatches []*domain.Match
+        for _, cand := range candidates </span>{
+                <span class="cov8" title="1">candCopy := cand
+                score := s.CalculateSimilarity(newItem, &amp;candCopy)
+</span>
+                // Порог срабатывания &gt;= 0.60
+                <span class="cov8" title="1">if score &gt;= 0.60 </span>{
+                        <span class="cov8" title="1">lostID := newItem.ID
+                        foundID := candCopy.ID
+                        if newItem.Type == "found" </span>{
+                                <span class="cov8" title="1">lostID = candCopy.ID
+                                foundID = newItem.ID
+</span>                        }
+
+                        <span class="cov8" title="1">match := &amp;domain.Match{
+                                ID:        uuid.New().String(),
+                                LostID:    lostID,
+                                FoundID:   foundID,
+                                Score:     score,
+                                Status:    "FOUND_PAIR",
+                                CreatedAt: time.Now().UTC(),
+</span>                        }
+
+                        <span class="cov8" title="1">if err := s.repo.SaveMatch(ctx, match); err != nil </span>{
+                                <span class="cov0" title="0">log.Printf("[Matcher] Ошибка сохранения в БД: %v", err)
+                                continue</span>
+                        }
+
+                        <span class="cov8" title="1">_ = s.cache.CacheMatch(ctx, match)
+                        foundMatches = append(foundMatches, match)
+                        log.Printf("[Matcher] Найдено совпадение! Потеря: %s &lt;-&gt; Находка: %s (Оценка: %.2f)", lostID, foundID, score)</span>
+                }
+        }
+
+        <span class="cov8" title="1">return foundMatches, nil</span>
+}
+
+func (s *MatcherService) ListMatches(ctx context.Context) ([]domain.Match, error) {
+        <span class="cov0" title="0">return s.repo.GetMatches(ctx)
+</span>}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>

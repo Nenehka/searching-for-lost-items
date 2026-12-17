@@ -32,65 +32,14 @@ func NewMatcherService(repo MatchRepository, cache CacheRepository) *MatcherServ
 	return &MatcherService{repo: repo, cache: cache}
 }
 
-// cleanWord убирает знаки препинания вокруг слова
+// cleanWord убирает знаки препинания и приводит к нижнему регистру
 func cleanWord(w string) string {
 	return strings.TrimFunc(strings.ToLower(w), func(r rune) bool {
 		return unicode.IsPunct(r) || unicode.IsSpace(r)
 	})
 }
 
-// CalculateSimilarity вычисляет оценку сходства (0.0 - 1.0)
-func (s *MatcherService) CalculateSimilarity(itemA, itemB *domain.ItemPayload) float64 {
-	catA := strings.TrimSpace(strings.ToLower(itemA.Category))
-	catB := strings.TrimSpace(strings.ToLower(itemB.Category))
-
-	// Разные категории — точно не совпадение
-	if catA != catB {
-		return 0.0
-	}
-
-	score := 0.4 // Базовый вес за одинаковую категорию
-
-	// Сравнение локаций (без учета регистра и пробелов)
-	locA := strings.TrimSpace(strings.ToLower(itemA.Location))
-	locB := strings.TrimSpace(strings.ToLower(itemB.Location))
-	if locA != "" && locB != "" && (locA == locB || strings.Contains(locA, locB) || strings.Contains(locB, locA)) {
-		score += 0.3
-	}
-
-	// Сравнение ключевых слов в названиях
-	wordsA := strings.Fields(itemA.Title)
-	wordsB := strings.Fields(itemB.Title)
-
-	wordMatched := false
-	for _, rawA := range wordsA {
-		wA := cleanWord(rawA)
-		if len([]rune(wA)) < 3 {
-			continue
-		}
-		for _, rawB := range wordsB {
-			wB := cleanWord(rawB)
-			if len([]rune(wB)) < 3 {
-				continue
-			}
-			if wA == wB {
-				score += 0.3
-				wordMatched = true
-				break
-			}
-		}
-		if wordMatched {
-			break
-		}
-	}
-
-	if score > 1.0 {
-		score = 1.0
-	}
-	return score
-}
-
-// normalizeType приводит любые варианты (announcement_type_lost, LOST) к "lost" или "found"
+// normalizeType приводит любые варианты к "lost" или "found"
 func normalizeType(t string) string {
 	lower := strings.ToLower(strings.TrimSpace(t))
 	if strings.Contains(lower, "lost") {
@@ -102,16 +51,97 @@ func normalizeType(t string) string {
 	return lower
 }
 
+// checkTitleMatch проверяет, есть ли пересечение значимых слов в названиях
+func checkTitleMatch(titleA, titleB string) bool {
+	wordsA := strings.Fields(titleA)
+	wordsB := strings.Fields(titleB)
+
+	for _, rawA := range wordsA {
+		wA := cleanWord(rawA)
+		if len([]rune(wA)) < 3 { // пропускаем предлоги и короткие союзы
+			continue
+		}
+		for _, rawB := range wordsB {
+			wB := cleanWord(rawB)
+			if len([]rune(wB)) < 3 {
+				continue
+			}
+			// Совпадение слов или корней
+			if wA == wB || strings.Contains(wA, wB) || strings.Contains(wB, wA) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// checkLocationMatch проверяет совпадение локаций
+func checkLocationMatch(locA, locB string) bool {
+	lA := strings.TrimSpace(strings.ToLower(locA))
+	lB := strings.TrimSpace(strings.ToLower(locB))
+	if lA == "" || lB == "" {
+		return false
+	}
+	return lA == lB || strings.Contains(lA, lB) || strings.Contains(lB, lA)
+}
+
+// checkCategoryMatch проверяет совпадение категорий
+func checkCategoryMatch(catA, catB string) bool {
+	cA := strings.TrimSpace(strings.ToLower(catA))
+	cB := strings.TrimSpace(strings.ToLower(catB))
+	return cA != "" && cA == cB
+}
+
+// CalculateSimilarity вычисляет схожесть по правилу "любые 2 из 3" или "все 3"
+func (s *MatcherService) CalculateSimilarity(itemA, itemB *domain.ItemPayload) float64 {
+	hasTitle := checkTitleMatch(itemA.Title, itemB.Title)
+	hasLocation := checkLocationMatch(itemA.Location, itemB.Location)
+	hasCategory := checkCategoryMatch(itemA.Category, itemB.Category)
+
+	// Подсчитываем количество совпавших параметров
+	matchesCount := 0
+	if hasTitle {
+		matchesCount++
+	}
+	if hasLocation {
+		matchesCount++
+	}
+	if hasCategory {
+		matchesCount++
+	}
+
+	// 1. Полное совпадение: Title + Location + Category (3 из 3)
+	if matchesCount == 3 {
+		return 1.0
+	}
+
+	// 2. Совпадение 2 из 3:
+	if hasTitle && hasLocation {
+		// Совпало название и место (даже если пользователь выбрал другую категорию)
+		return 0.85
+	}
+	if hasTitle && hasCategory {
+		// Совпало название и категория (локация не совпала или указана приблизительно)
+		return 0.80
+	}
+	if hasCategory && hasLocation {
+		// Совпала категория и место (например: ключи в библиотеке, но названия сформулированы по-разному)
+		return 0.65
+	}
+
+	// Меньше двух совпадений (0 или 1) — не считается парой
+	return 0.0
+}
+
 func (s *MatcherService) ProcessNewItem(ctx context.Context, newItem *domain.ItemPayload) ([]*domain.Match, error) {
-	// Нормализуем тип к "lost" или "found"
 	newItem.Type = normalizeType(newItem.Type)
 
-	// 1. Сохраняем текущее объявление в Redis
+	// Сохраняем в кэш Redis
 	if err := s.cache.SaveCandidate(ctx, newItem); err != nil {
 		log.Printf("[Matcher] Ошибка сохранения кандидата в Redis: %v", err)
 	}
 
-	// 2. Ищем строго противоположный тип
+	// Определяем противоположный тип
 	targetType := "found"
 	if newItem.Type == "found" {
 		targetType = "lost"
@@ -123,19 +153,13 @@ func (s *MatcherService) ProcessNewItem(ctx context.Context, newItem *domain.Ite
 		return nil, err
 	}
 
-	log.Printf("[Matcher] Поиск пар для [%s] (тип: %s, категория: %s). Кандидатов в Redis противоположного типа (%s): %d",
-		newItem.ID, newItem.Type, newItem.Category, targetType, len(candidates))
-
 	var foundMatches []*domain.Match
 	for _, cand := range candidates {
 		candCopy := cand
 		score := s.CalculateSimilarity(newItem, &candCopy)
 
-		log.Printf("[Matcher] Сравнение с кандидатом %s: Скор = %.2f (Категории: '%s' vs '%s')",
-			candCopy.ID, score, newItem.Category, candCopy.Category)
-
-		// Порог совпадения: 0.6 и выше
-		if score >= 0.6 {
+		// Порог срабатывания >= 0.60
+		if score >= 0.60 {
 			lostID := newItem.ID
 			foundID := candCopy.ID
 			if newItem.Type == "found" {
@@ -153,13 +177,13 @@ func (s *MatcherService) ProcessNewItem(ctx context.Context, newItem *domain.Ite
 			}
 
 			if err := s.repo.SaveMatch(ctx, match); err != nil {
-				log.Printf("[Matcher] Ошибка сохранения совпадения в Postgres: %v", err)
+				log.Printf("[Matcher] Ошибка сохранения в БД: %v", err)
 				continue
 			}
 
 			_ = s.cache.CacheMatch(ctx, match)
 			foundMatches = append(foundMatches, match)
-			log.Printf("[Matcher] УСПЕХ! Найдена пара: Потеряно=%s <-> Найдено=%s (Скор: %.2f)", lostID, foundID, score)
+			log.Printf("[Matcher] Найдено совпадение! Потеря: %s <-> Находка: %s (Оценка: %.2f)", lostID, foundID, score)
 		}
 	}
 
