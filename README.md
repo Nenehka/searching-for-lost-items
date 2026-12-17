@@ -2,6 +2,9 @@
 
 http://localhost:8081/swagger — swagger: создание объявлений и просмотр активных объявлений по id  
 http://localhost:8082/swagger — swagger: просмотр списка совпадений  
+http://localhost:8081/swagger/doc.json — отдает JSON-спецификацию сервиса объявлений  
+http://localhost:8082/swagger/doc.json — отдает JSON-спецификацию сервиса поиска  
+
 http://localhost:3000 - страница с интерфейсом  
 
 **Для Postman (пример):**  

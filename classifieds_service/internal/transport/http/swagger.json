@@ -1,0 +1,179 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "api/proto/classifieds.proto",
+    "version": "1.0.0",
+    "description": "API сервиса обработки объявлений о потерянных и найденных вещах в университете"
+  },
+  "tags": [
+    {
+      "name": "ClassifiedsService"
+    }
+  ],
+  "consumes": [
+    "application/json"
+  ],
+  "produces": [
+    "application/json"
+  ],
+  "paths": {
+    "/api/v1/announcements": {
+      "post": {
+        "summary": "Создать объявление о потере или находке",
+        "operationId": "ClassifiedsService_CreateAnnouncement",
+        "responses": {
+          "201": {
+            "description": "Объявление успешно создано и отправлено в Kafka",
+            "schema": {
+              "$ref": "#/definitions/v1AnnouncementModel"
+            }
+          },
+          "default": {
+            "description": "Ошибка валидации или внутренняя ошибка сервера",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/ClassifiedsServiceCreateAnnouncementBody"
+            }
+          }
+        ],
+        "tags": [
+          "ClassifiedsService"
+        ]
+      }
+    },
+    "/api/v1/announcements/{id}": {
+      "get": {
+        "summary": "Получить детальную информацию об объявлении по ID",
+        "operationId": "ClassifiedsService_GetAnnouncement",
+        "responses": {
+          "200": {
+            "description": "Актуальные данные объявления",
+            "schema": {
+              "$ref": "#/definitions/v1AnnouncementModel"
+            }
+          },
+          "404": {
+            "description": "Объявление не найдено",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "description": "UUID объявления"
+          }
+        ],
+        "tags": [
+          "ClassifiedsService"
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "ClassifiedsServiceCreateAnnouncementBody": {
+      "type": "object",
+      "required": [
+        "title",
+        "category",
+        "type",
+        "location"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "example": "Студенческий билет"
+        },
+        "description": {
+          "type": "string",
+          "example": "Синий билет на имя Иванов И.И."
+        },
+        "category": {
+          "type": "string",
+          "example": "documents"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["lost", "found"],
+          "example": "lost"
+        },
+        "location": {
+          "type": "string",
+          "example": "Библиотека, 3 этаж"
+        }
+      }
+    },
+    "v1AnnouncementModel": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "location": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "protobufAny": {
+      "type": "object",
+      "properties": {
+        "@type": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": {}
+    },
+    "rpcStatus": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "message": {
+          "type": "string"
+        },
+        "details": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/protobufAny"
+          }
+        }
+      }
+    }
+  }
+}

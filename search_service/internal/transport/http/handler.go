@@ -1,11 +1,15 @@
 package http
 
 import (
+	_ "embed"
 	"encoding/json"
 	"net/http"
 
 	"searching-for-lost-items/search_service/internal/service"
 )
+
+//go:embed swagger.json
+var swaggerSpec []byte
 
 type HTTPHandler struct {
 	matcher *service.MatcherService
@@ -47,6 +51,11 @@ func (h *HTTPHandler) handleGetMatches(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(matches)
 }
 
+func (h *HTTPHandler) handleSwaggerJSON(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(swaggerSpec)
+}
+
 func (h *HTTPHandler) handleSwaggerUI(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/swagger/doc.json" {
 		h.handleSwaggerJSON(w, r)
@@ -54,13 +63,23 @@ func (h *HTTPHandler) handleSwaggerUI(w http.ResponseWriter, r *http.Request) {
 	}
 
 	html := `<!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
   <meta charset="UTF-8">
   <title>Search Service - Swagger UI</title>
   <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.11.0/swagger-ui.css" />
+  <style>
+    body { margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: #f8fafc; }
+    .header { height: 44px; background: #fff; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; font-family: sans-serif; font-size: 13px; font-weight: bold; }
+    #swagger-ui { flex: 1; overflow-y: auto; }
+    .swagger-ui .topbar { display: none; }
+  </style>
 </head>
 <body>
+  <div class="header">
+    <span>🔍 Search Service API (Swagger 2.0)</span>
+    <a href="http://localhost:3000" target="_blank" style="text-decoration: none; color: #2563eb; font-weight: normal;">← На главную (UI)</a>
+  </div>
   <div id="swagger-ui"></div>
   <script src="https://unpkg.com/swagger-ui-dist@5.11.0/swagger-ui-bundle.js"></script>
   <script>
@@ -68,6 +87,7 @@ func (h *HTTPHandler) handleSwaggerUI(w http.ResponseWriter, r *http.Request) {
       SwaggerUIBundle({
         url: '/swagger/doc.json',
         dom_id: '#swagger-ui',
+        docExpansion: 'list'
       });
     };
   </script>
@@ -75,28 +95,4 @@ func (h *HTTPHandler) handleSwaggerUI(w http.ResponseWriter, r *http.Request) {
 </html>`
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write([]byte(html))
-}
-
-func (h *HTTPHandler) handleSwaggerJSON(w http.ResponseWriter, r *http.Request) {
-	doc := `{
-  "openapi": "3.0.0",
-  "info": {
-    "title": "Search & Match Service API",
-    "version": "1.0.0",
-    "description": "API сервиса поиска и матчинга утерянных и найденных предметов"
-  },
-  "paths": {
-    "/api/v1/matches": {
-      "get": {
-        "summary": "Получить список найденных пар и их оценку схожести",
-        "description": "Возвращает сохраненные совпадения из PostgreSQL (score, lost_id, found_id)",
-        "responses": {
-          "200": { "description": "Список найденных совпадений" }
-        }
-      }
-    }
-  }
-}`
-	w.Header().Set("Content-Type", "application/json")
-	w.Write([]byte(doc))
 }
