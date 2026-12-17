@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package classifieds;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "searching-for-lost-items/api/proto/classifieds;classifieds";
+
+service ClassifiedsService {
+  rpc GetAnnouncement (GetAnnouncementRequest) returns (GetAnnouncementResponse);
+}
+
+enum AnnouncementType {
+  ANNOUNCEMENT_TYPE_UNSPECIFIED = 0;
+  ANNOUNCEMENT_TYPE_LOST = 1;
+  ANNOUNCEMENT_TYPE_FOUND = 2;
+}
+
+message Announcement {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+  string category = 4;
+  AnnouncementType type = 5;
+  string location = 6;
+  string status = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
+
+message GetAnnouncementRequest {
+  string id = 1;
+}
+
+message GetAnnouncementResponse {
+  Announcement announcement = 1;
+}
