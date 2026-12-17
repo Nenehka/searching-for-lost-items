@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"searching-for-lost-items/classifieds_service/internal/domain"
+	"time"
 
 	_ "github.com/lib/pq"
 )
@@ -18,10 +19,18 @@ func NewPostgresRepository(dbURL string) (*PostgresRepository, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := db.Ping(); err != nil {
-		return nil, err
+
+	// Ожидаем готовности PostgreSQL (до 15 попыток с паузой 2 сек)
+	var pingErr error
+	for i := 0; i < 15; i++ {
+		pingErr = db.Ping()
+		if pingErr == nil {
+			return &PostgresRepository{db: db}, nil
+		}
+		time.Sleep(2 * time.Second)
 	}
-	return &PostgresRepository{db: db}, nil
+
+	return nil, pingErr
 }
 
 // CreateWithOutbox сохраняет объявление и событие в транзакции (Паттерн Transactional Outbox)

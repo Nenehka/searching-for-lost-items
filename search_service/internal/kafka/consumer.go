@@ -23,7 +23,7 @@ func NewConsumer(brokers []string, grpcClient *client.ClassifiedsClient, matcher
 		Brokers:  brokers,
 		Topic:    "announcements_topic",
 		GroupID:  "search_group",
-		MinBytes: 10e3, // 10KB
+		MinBytes: 1,    // 10KB (10e3)
 		MaxBytes: 10e6, // 10MB
 	})
 	return &Consumer{reader: reader, grpcClient: grpcClient, matcher: matcher}

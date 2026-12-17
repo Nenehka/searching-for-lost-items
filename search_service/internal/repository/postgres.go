@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"searching-for-lost-items/search_service/internal/domain"
+	"time"
 
 	_ "github.com/lib/pq"
 )
@@ -17,10 +18,17 @@ func NewPostgresRepository(dbURL string) (*PostgresRepository, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := db.Ping(); err != nil {
-		return nil, err
+
+	var pingErr error
+	for i := 0; i < 15; i++ {
+		pingErr = db.Ping()
+		if pingErr == nil {
+			return &PostgresRepository{db: db}, nil
+		}
+		time.Sleep(2 * time.Second)
 	}
-	return &PostgresRepository{db: db}, nil
+
+	return nil, pingErr
 }
 
 func (r *PostgresRepository) SaveMatch(ctx context.Context, m *domain.Match) error {

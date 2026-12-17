@@ -17,9 +17,10 @@ type OutboxWorker struct {
 
 func NewOutboxWorker(repo *repository.PostgresRepository, brokers []string) *OutboxWorker {
 	writer := &kafka.Writer{
-		Addr:     kafka.TCP(brokers...),
-		Topic:    "announcements_topic",
-		Balancer: &kafka.LeastBytes{},
+		Addr:                   kafka.TCP(brokers...),
+		Topic:                  "announcements_topic",
+		Balancer:               &kafka.LeastBytes{},
+		AllowAutoTopicCreation: true, // создавать топик автоматически
 	}
 	return &OutboxWorker{repo: repo, writer: writer}
 }
